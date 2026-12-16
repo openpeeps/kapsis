@@ -53,11 +53,12 @@ type
     started: bool
     state: SpinnyState
     manager: ptr SpinnyManager
-    chan: Chan[SpinnyMsg]
+    sender: Sender[SpinnyMsg]
+    receiver: Receiver[SpinnyMsg] ## keeps the channel open for sending; the worker holds its own handle
     thread: Thread[SpinnyArgs]
 
   SpinnyArgs = object
-    chan: ptr Chan[SpinnyMsg]
+    receiver: Receiver[SpinnyMsg]
     manager: ptr SpinnyManager
     text: string
     frames: seq[string]
@@ -234,7 +235,7 @@ proc spinnyLoop(args: SpinnyArgs) {.thread.} =
     release(manager.lock)
     # too many concurrent spinners: drain so the owner never blocks on send
     var drain: SpinnyMsg
-    while args.chan[].tryRecv(drain):
+    while args.receiver.tryRecv(drain):
       discard
     return
   let slotIdx = manager.count
@@ -254,7 +255,7 @@ proc spinnyLoop(args: SpinnyArgs) {.thread.} =
 
   while running:
     var m: SpinnyMsg
-    while args.chan[].tryRecv(m):
+    while args.receiver.tryRecv(m):
       if not handleMsg(rs, m):
         finalKind = m.kind
         finalText = m.payload
@@ -314,7 +315,9 @@ proc newSpinny*(text: string, s: Spinner, time = false,
     state: stIdle,
     manager: manager
   )
-  result.chan = newChan[SpinnyMsg](16)
+  let (sender, receiver) = newChan[SpinnyMsg](16)
+  result.sender = sender
+  result.receiver = receiver
 
 proc newSpinny*(text: string, name: string, time = false,
                 manager: ptr SpinnyManager = defaultManager()): Spinny =
@@ -326,8 +329,8 @@ proc newSpinny*(text: string, name: string, time = false,
 
 proc sendMsg(spinny: var Spinny, kind: SpinnyMsgKind, payload = "",
              frames: seq[string] = @[], interval = 0) =
-  spinny.chan.send(SpinnyMsg(kind: kind, payload: payload,
-                             frames: frames, interval: interval))
+  discard spinny.sender.send(SpinnyMsg(kind: kind, payload: payload,
+                                       frames: frames, interval: interval))
 
 proc start*(spinny: var Spinny) =
   ## Starts animating the spinner on its own line
@@ -338,7 +341,7 @@ proc start*(spinny: var Spinny) =
   if not spinny.manager.tty:
     return
   var args = SpinnyArgs(
-    chan: addr spinny.chan,
+    receiver: spinny.receiver,
     manager: spinny.manager,
     text: spinny.text,
     frames: spinny.frames,

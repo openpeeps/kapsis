@@ -1,6 +1,6 @@
 # Package
 
-version       = "0.5.0"
+version       = "0.5.1"
 author        = "George Lemon"
 description   = "Your type of CLI framework"
 license       = "MIT"
@@ -15,5 +15,5 @@ requires "valido >= 0.1.1"
 requires "termstyle >= 0.1.0"
 requires "noise >= 0.1.10"
 requires "pluginkit >= 0.2.0"
-requires "threading >= 0.2.1"
+requires "threading >= 0.3.0"
 requires "openparser >= 0.3.0"
